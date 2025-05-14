@@ -44,3 +44,86 @@ VALUES
 ('Chon', 'Lee', 'Manchester', 'Data', 'Joe Mulvey', 15, '12 May 2024', 4, 50.67, 658.71);
 
 SELECT * FROM staff;
+
+-- Create dimension tables
+CREATE TABLE dim_manager (
+    manager_id SERIAL PRIMARY KEY,
+    name VARCHAR(100)
+);
+
+CREATE TABLE dim_area (
+    area_id SERIAL PRIMARY KEY,
+    name VARCHAR(100)
+);
+
+CREATE TABLE dim_course (
+    course_id SERIAL PRIMARY KEY,
+    title VARCHAR(100)
+);
+
+CREATE TABLE dim_date (
+    date_id SERIAL PRIMARY KEY,
+    cohort_date DATE
+);
+
+-- Create fact table
+CREATE TABLE fact_staff (
+    staff_id SERIAL PRIMARY KEY,
+    first_name VARCHAR(100),
+    last_name VARCHAR(100),
+    manager_id INT REFERENCES dim_manager(manager_id),
+    area_id INT REFERENCES dim_area(area_id),
+    course_id INT REFERENCES dim_course(course_id),
+    date_id INT REFERENCES dim_date(date_id),
+    mentees INT,
+    mentees_staff_rating INT,
+    daily_rate FLOAT,
+    revenue FLOAT
+);
+
+-- Populate dimension tables
+INSERT INTO dim_manager (name)
+SELECT DISTINCT manager FROM staff;
+
+INSERT INTO dim_area (name)
+SELECT DISTINCT area FROM staff;
+
+INSERT INTO dim_course (title)
+SELECT DISTINCT course FROM staff;
+
+INSERT INTO dim_date (cohort_date)
+SELECT DISTINCT TO_DATE(next_cohort_date, 'DD Month YYYY') FROM staff;
+
+-- Insert data into fact table
+INSERT INTO fact_staff (
+    staff_id, first_name, last_name, manager_id, area_id, course_id, date_id,
+    mentees, mentees_staff_rating, daily_rate, revenue
+)
+SELECT
+    s.staff_id,
+    s.first_name, 
+    s.last_name,
+    dm.manager_id,
+    da.area_id,
+    dc.course_id,
+    dd.date_id,
+    s.mentees,
+    s.mentees_staff_rating,
+    s.daily_rate,
+    s.revenue
+FROM staff s
+JOIN dim_manager dm ON s.manager = dm.name
+JOIN dim_area da ON s.area = da.name
+JOIN dim_course dc ON s.course = dc.title
+JOIN dim_date dd ON TO_DATE(s.next_cohort_date, 'DD Month YYYY') = dd.cohort_date;
+
+-- SELECT * FROM fact_staff ORDER BY staff_id;
+
+SELECT dm.name, fs.mentees_staff_rating from dim_manager dm
+JOIN fact_staff fs ON fs.manager_id = dm.manager_id
+WHERE fs.mentees_staff_rating = (SELECT MIN(mentees_staff_rating) from fact_staff);
+
+SELECT staff_id, first_name, last_name, (revenue/daily_rate) as cohorts 
+FROM fact_staff
+ORDER BY cohorts desc
+LIMIT 1
